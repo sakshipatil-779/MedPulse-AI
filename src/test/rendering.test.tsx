@@ -1,33 +1,45 @@
 // ============================================================
 // src/test/rendering.test.tsx
-// Tier 3: Component rendering, WCAG landmarks, .sr-only twins & RTL
+// Tier 3: Layout landmarks, 3x3 matrix, .sr-only twins, touch targets & RTL
 // ============================================================
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import App from '@/App';
 import { AiDecisionPanel } from '@/components/Intelligence/AiDecisionPanel';
 
-describe('MedPulse AI Layout & Accessibility Rendering', () => {
+describe('MedPulse AI Layout & WCAG 2.2 AA Rendering', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
 
-  it('renders semantic header, nav tablist, main panel, and footer', () => {
+  it('renders semantic header, tablist, main panel with aria-labelledby, tables, and footer', () => {
     render(<App />);
     expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('tablist')).toBeInTheDocument();
-    expect(screen.getByRole('tabpanel')).toBeInTheDocument();
+    const main = screen.getByRole('tabpanel');
+    expect(main).toHaveAttribute('aria-labelledby', 'tab-dashboard');
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: /MedPulse AI/i })).toBeInTheDocument();
+    expect(screen.getByText('Cross-Facility Inventory Matrix')).toBeInTheDocument();
   });
 
-  it('renders screen-reader-only twin list for the regional network SVG', () => {
+  it('renders screen-reader-only twin list and 44px minimum touch target tabs', () => {
     render(<App />);
     const srList = screen.getByLabelText(/Regional supply network topology description/i);
     expect(srList).toHaveClass('sr-only');
+    const redistTab = screen.getByRole('tab', { name: /Redistribution/i });
+    expect(redistTab.className).toContain('min-h-[44px]');
   });
 
-  it('sets dir="rtl" and .font-arabic when Arabic language briefing is rendered', () => {
+  it('applies root dir="rtl" and .font-arabic when Arabic language is selected', () => {
+    render(<App />);
+    const select = screen.getByLabelText('Language');
+    fireEvent.change(select, { target: { value: 'ar' } });
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(document.documentElement.lang).toBe('ar');
+  });
+
+  it('sets dir="rtl" and .font-arabic on Arabic AI Decision Briefing article', () => {
     render(
       <AiDecisionPanel
         language="ar"

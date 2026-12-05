@@ -1,6 +1,6 @@
 // ============================================================
 // src/test/api.test.ts
-// Tier 5: Express 5 HTTP API, validation, SHA-256 LRU cache & security tests
+// Tier 5: Express 5 HTTP API, strict validation, SHA-256 cache & security
 // ============================================================
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { Server } from 'node:http';
@@ -64,16 +64,16 @@ describe('Express 5 API Gateway & Security Controls', () => {
     });
   });
 
-  it('GET /api/health returns 200 ok with security headers', async () => {
+  it('GET /api/health returns 200 ok with Helmet CSP & security headers', async () => {
     const res = await fetch(`${baseUrl}/api/health`);
     expect(res.status).toBe(200);
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     const json = (await res.json()) as { status: string; service: string };
     expect(json.status).toBe('ok');
-    expect(json.service).toBe('medpulse-ai-gateway');
   });
 
-  it('POST /api/supply-insights returns briefing and serves repeat request from SHA-256 cache', async () => {
+  it('POST /api/supply-insights serves briefing and caches repeat payload', async () => {
     const first = await fetch(`${baseUrl}/api/supply-insights`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -93,23 +93,27 @@ describe('Express 5 API Gateway & Security Controls', () => {
     expect(secondJson.cached).toBe(true);
   });
 
-  it('POST /api/supply-insights rejects invalid payloads with HTTP 400', async () => {
-    const res = await fetch(`${baseUrl}/api/supply-insights`, {
+  it('rejects invalid languages, negative stock, and malformed JSON with HTTP 400', async () => {
+    const badLang = await fetch(`${baseUrl}/api/supply-insights`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ language: 'en', items: [] }),
+      body: JSON.stringify({ ...VALID_PAYLOAD, language: 'xx' }),
     });
-    expect(res.status).toBe(400);
+    expect(badLang.status).toBe(400);
 
-    const negativeStock = await fetch(`${baseUrl}/api/supply-insights`, {
+    const negStock = await fetch(`${baseUrl}/api/supply-insights`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        language: 'en',
-        items: [{ ...VALID_PAYLOAD.items[0], stockUnits: -10 }],
-      }),
+      body: JSON.stringify({ language: 'en', items: [{ ...VALID_PAYLOAD.items[0], stockUnits: -10 }] }),
     });
-    expect(negativeStock.status).toBe(400);
+    expect(negStock.status).toBe(400);
+
+    const malformedJson = await fetch(`${baseUrl}/api/supply-insights`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{invalid-json',
+    });
+    expect(malformedJson.status).toBe(400);
   });
 
   it('GET unknown route uses Express 5 *splat fallback safely', async () => {

@@ -1,7 +1,6 @@
 // ============================================================
 // src/lib/compute/procurementEngine.ts
-// Intelligent Procurement Planning: net-of-transfer ROP & order sizing
-// Pure deterministic compute with zero DOM/React dependencies
+// Intelligent Procurement Planning: trend burn, expected demand & lead times
 // ============================================================
 import {
   RiskLevel,
@@ -12,19 +11,27 @@ import {
   type TransferProposal,
 } from '@/types';
 import { roundToTwoDecimals } from './asserts';
-import { classifyStockoutRisk } from './stockoutEngine';
+import { classifyStockoutRisk, computeTrendMultiplier } from './stockoutEngine';
 
+/** Computes trend-adjusted Reorder Point covering lead time + safety buffer days. */
 export function computeReorderPoint(dailyConsumption: number, leadTimeDays: number, safetyBufferDays: number): number {
   return Math.ceil(dailyConsumption * (leadTimeDays + safetyBufferDays));
+}
+
+function sumNetInbound(rec: InventoryRecord, proposals: TransferProposal[]): number {
+  const active = proposals.filter((p) => p.status !== 'rejected' && p.medicineId === rec.medicineId);
+  const inbound = active.filter((p) => p.toFacilityId === rec.facilityId).reduce((s, p) => s + p.transferUnits, 0);
+  const outbound = active.filter((p) => p.fromFacilityId === rec.facilityId).reduce((s, p) => s + p.transferUnits, 0);
+  return inbound - outbound;
 }
 
 function buildProcurementReason(netInbound: number, effectiveStock: number, rop: number, leadTimeDays: number): string {
   if (effectiveStock >= rop) {
     return netInbound > 0
-      ? `Covered by incoming redistribution (+${netInbound} units); defer external procurement.`
-      : `Current stock satisfies ${leadTimeDays}-day lead-time + safety buffer.`;
+      ? `Covered by incoming redistribution (+${netInbound}u); defer external procurement.`
+      : `Post-transfer stock meets ${leadTimeDays}d lead-time + safety buffer.`;
   }
-  return `Post-transfer stock (${effectiveStock}u) sits below ${rop}u reorder point for ${leadTimeDays}d supplier lead time.`;
+  return `Effective stock (${effectiveStock}u) is below ${rop}u ROP for ${leadTimeDays}d supplier lead time.`;
 }
 
 function evaluateSingleOrder(
@@ -33,35 +40,25 @@ function evaluateSingleOrder(
   facilityName: string,
   proposals: TransferProposal[]
 ): ProcurementRecommendation {
-  const inbound = proposals
-    .filter((p) => p.status !== 'rejected' && p.toFacilityId === rec.facilityId && p.medicineId === rec.medicineId)
-    .reduce((sum, p) => sum + p.transferUnits, 0);
-  const outbound = proposals
-    .filter((p) => p.status !== 'rejected' && p.fromFacilityId === rec.facilityId && p.medicineId === rec.medicineId)
-    .reduce((sum, p) => sum + p.transferUnits, 0);
-  const netInbound = inbound - outbound;
+  const effectiveBurn = roundToTwoDecimals(rec.dailyConsumption * computeTrendMultiplier(rec.consumptionHistory, rec.dailyConsumption));
+  const netInbound = sumNetInbound(rec, proposals);
   const effectiveStock = Math.max(0, rec.stockUnits + netInbound);
-  const rop = computeReorderPoint(rec.dailyConsumption, med.leadTimeDays, med.safetyBufferDays);
-  const targetCover = Math.ceil(rec.dailyConsumption * (med.leadTimeDays + med.safetyBufferDays + 14));
-  const orderQty = effectiveStock < rop ? Math.max(0, targetCover - effectiveStock) : 0;
-  const urgency = orderQty === 0 ? RiskLevel.Healthy : classifyStockoutRisk(effectiveStock / rec.dailyConsumption);
+  const rop = computeReorderPoint(effectiveBurn, med.leadTimeDays, med.safetyBufferDays);
+  const expectedDemand = Math.ceil(effectiveBurn * 30);
+  const orderQty = effectiveStock < rop ? Math.max(0, Math.ceil(effectiveBurn * (med.leadTimeDays + med.safetyBufferDays + 14)) - effectiveStock) : 0;
+  const orderByDays = Math.max(0, Math.floor(effectiveStock / effectiveBurn - med.leadTimeDays));
   return {
-    medicineId: med.medicineId,
-    medicineName: med.name,
-    facilityId: rec.facilityId,
-    facilityName,
-    currentStock: rec.stockUnits,
-    netInboundUnits: netInbound,
-    effectiveStockAfterTransfers: effectiveStock,
-    reorderPointUnits: rop,
-    recommendedOrderUnits: orderQty,
+    medicineId: med.medicineId, medicineName: med.name, facilityId: rec.facilityId, facilityName,
+    currentStock: rec.stockUnits, effectiveDailyBurn: effectiveBurn, expectedDemandUnits: expectedDemand,
+    netInboundUnits: netInbound, effectiveStockAfterTransfers: effectiveStock, reorderPointUnits: rop,
+    recommendedOrderUnits: orderQty, recommendedOrderByDays: orderByDays,
     estimatedCostUsd: roundToTwoDecimals(orderQty * med.unitCostUsd),
-    leadTimeDays: med.leadTimeDays,
-    urgency,
+    leadTimeDays: med.leadTimeDays, urgency: orderQty === 0 ? RiskLevel.Healthy : classifyStockoutRisk(effectiveStock / effectiveBurn),
     reason: buildProcurementReason(netInbound, effectiveStock, rop, med.leadTimeDays),
   };
 }
 
+/** Generates supplier purchase recommendations net of active redistribution transfers. */
 export function computeProcurementPlan(
   records: InventoryRecord[],
   facilities: Facility[],

@@ -7,3 +7,4 @@ export * from './stockoutEngine';
 export * from './expiryEngine';
 export * from './redistributionEngine';
 export * from './procurementEngine';
+export * from './decisionEngine';

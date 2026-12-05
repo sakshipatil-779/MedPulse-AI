@@ -1,7 +1,6 @@
 // ============================================================
 // src/types/intelligence.ts
 // Predictive stockout, expiry, redistribution, procurement & AI types
-// Per CODE_QUALITY.md: separated domain types for modular clarity
 // ============================================================
 import type { RiskLevel } from './inventory';
 
@@ -15,6 +14,8 @@ export interface StockoutPrediction {
   effectiveDailyBurn: number;
   trendMultiplier: number;
   daysUntilStockout: number;
+  predictedStockoutDate: string;
+  forecastConfidence: number;
   riskLevel: RiskLevel;
   isAtRisk: boolean;
 }
@@ -48,6 +49,7 @@ export interface TransferProposal {
   transferUnits: number;
   distanceKm: number;
   estimatedTransitHours: number;
+  donorBatchExpiryDays: number;
   coldChainVerified: boolean;
   expiryUnitsSaved: number;
   recipientDaysBefore: number;
@@ -63,10 +65,13 @@ export interface ProcurementRecommendation {
   facilityId: string;
   facilityName: string;
   currentStock: number;
+  effectiveDailyBurn: number;
+  expectedDemandUnits: number;
   netInboundUnits: number;
   effectiveStockAfterTransfers: number;
   reorderPointUnits: number;
   recommendedOrderUnits: number;
+  recommendedOrderByDays: number;
   estimatedCostUsd: number;
   leadTimeDays: number;
   urgency: RiskLevel;

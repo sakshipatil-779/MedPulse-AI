@@ -4,6 +4,9 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Local skill folder (never commit or push)
+promptwars-development/
+
 # Secrets & environment
 .env
 .env.local

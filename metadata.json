@@ -4,7 +4,8 @@
   "vertical": "Healthcare Supply-Chain & Hospital Pharmacy Operations",
   "pillars": {
     "codeQuality": {
-      "maxModuleLines": 127,
+      "maxModuleLines": 143,
+      "functionsOver25Lines": 0,
       "lintErrors": 0,
       "lintWarnings": 0,
       "strictTypeScript": true
@@ -12,6 +13,7 @@
     "security": {
       "serverSideAiOnly": true,
       "helmetCsp": true,
+      "strictOriginAllowlist": true,
       "payloadLimit": "15kb",
       "rateLimitPerMinute": 30,
       "cwe209SafeErrors": true
@@ -19,7 +21,7 @@
     "efficiency": {
       "lruCacheEntries": 100,
       "nativeSvgOnly": true,
-      "buildTimeMs": 945
+      "buildTimeMs": 1060
     },
     "testing": {
       "suitesPassed": 5,
@@ -30,12 +32,15 @@
     },
     "accessibility": {
       "standard": "WCAG 2.2 AA",
+      "minTouchTargetPx": 44,
       "twinRepresentation": true,
-      "rtlSupported": true
+      "rootRtlSupported": true
     },
     "problemAlignment": {
       "coreFeaturesImplemented": 5,
-      "baselineExampleVerified": true
+      "baselineExampleVerified": true,
+      "configurableTransportConstraints": true,
+      "authorizedTransferSignOff": true
     }
   }
 }

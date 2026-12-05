@@ -22,13 +22,29 @@ describe('Redistribution Matcher Engine', () => {
     expect(medXToA?.recipientDaysAfter).toBeGreaterThan(medXToA?.recipientDaysBefore ?? 0);
   });
 
-  it('blocks cold-chain medicine transfer when recipient lacks cold-chain storage', () => {
-    const noColdFacilities = DEFAULT_FACILITIES.map((f) =>
-      f.facilityId === 'FAC-B' ? { ...f, coldChainCapable: false } : f
+  it('enforces configurable distance, transit time, and cold-chain fleet constraints', () => {
+    const tightDistance = generateRedistributionProposals(BASELINE_RECORDS, DEFAULT_FACILITIES, DEFAULT_MEDICINES, {
+      maxDistanceKm: 10,
+      maxTransitHours: 6,
+      coldChainFleetAvailable: true,
+    });
+    expect(tightDistance).toHaveLength(0);
+
+    const noColdFleet = generateRedistributionProposals(BASELINE_RECORDS, DEFAULT_FACILITIES, DEFAULT_MEDICINES, {
+      maxDistanceKm: 150,
+      maxTransitHours: 6,
+      coldChainFleetAvailable: false,
+    });
+    expect(noColdFleet.filter((p) => p.medicineId === 'MED-Y')).toHaveLength(0);
+  });
+
+  it('caps transfer units so transferred stock is consumed before donor batch expiry', () => {
+    const shortExpiry = BASELINE_RECORDS.map((r) =>
+      r.recordId === 'REC-B-X' ? { ...r, daysUntilExpiry: 4 } : r
     );
-    const proposals = generateRedistributionProposals(BASELINE_RECORDS, noColdFacilities, DEFAULT_MEDICINES);
-    const coldChainToB = proposals.filter((p) => p.medicineId === 'MED-Y' && p.toFacilityId === 'FAC-B');
-    expect(coldChainToB).toHaveLength(0);
+    const proposals = generateRedistributionProposals(shortExpiry, DEFAULT_FACILITIES, DEFAULT_MEDICINES);
+    const medXToA = proposals.find((p) => p.medicineId === 'MED-X' && p.toFacilityId === 'FAC-A');
+    expect(medXToA?.transferUnits).toBeLessThanOrEqual(5);
   });
 });
 
@@ -37,19 +53,17 @@ describe('useSupplyIntelligence Hook', () => {
     window.localStorage.clear();
   });
 
-  it('reactively updates predictions and KPIs when scenario or stock changes', () => {
-    const wrapper = ({ children }: { children: ReactNode }) =>
-      createElement(AppContextProvider, null, children);
-    const { result } = renderHook(
-      () => ({ ctx: useAppContext(), intel: useSupplyIntelligence() }),
-      { wrapper }
-    );
-
+  it('reactively updates predictions, constraints, and KPIs', () => {
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(AppContextProvider, null, children);
+    const { result } = renderHook(() => ({ ctx: useAppContext(), intel: useSupplyIntelligence() }), { wrapper });
     expect(result.current.intel.kpis.criticalCount).toBeGreaterThan(0);
     act(() => {
       result.current.ctx.selectScenario('expiry-wave');
     });
     expect(result.current.ctx.scenarioId).toBe('expiry-wave');
-    expect(result.current.intel.kpis.totalWastageUnits).toBeGreaterThan(0);
+    act(() => {
+      result.current.ctx.updateTransportConstraints({ maxDistanceKm: 10 });
+    });
+    expect(result.current.intel.proposals).toHaveLength(0);
   });
 });

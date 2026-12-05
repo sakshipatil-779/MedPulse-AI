@@ -2,7 +2,7 @@
 
 ## Predictive Medicine Supply Intelligence & Inter-Facility Stock Redistribution Platform
 
-**MedPulse AI** prevents essential medicine shortages and avoidable expiry wastage across regional healthcare networks by turning siloed inventory, consumption trends, and expiration data into predictive forecasts, constraint-checked stock transfer proposals, net-of-transfer procurement plans, and explainable AI decision briefings.
+**MedPulse AI** prevents essential medicine shortages and avoidable expiry wastage across regional healthcare networks by turning siloed inventory, consumption trends, and expiration data into predictive stockout dates, expiry risk alerts, constraint-checked transfer proposals for authorized personnel, net-of-transfer procurement plans, and explainable AI decision intelligence.
 
 ---
 
@@ -12,40 +12,40 @@
 Healthcare Supply-Chain & Hospital Pharmacy Operations across multi-facility regional care networks.
 
 ### Problem Being Addressed
-Hospitals frequently experience sudden shortages of critical medicines while neighboring clinics hold unused or soon-to-expire stock of the exact same drug. Without cross-facility visibility, trend-aware burn forecasting, or expiry-aware matching, pharmacies react too late with emergency spot orders while surplus batches expire on shelves.
+Hospitals frequently experience sudden shortages of critical medicines while neighboring clinics hold unused or soon-to-expire stock of the exact same drug. Without cross-facility visibility, trend-aware burn forecasting, expiry-capped matching, or transport constraint checks, pharmacies react too late with emergency spot orders while surplus batches expire on shelves.
 
 ### Target Users & Stakeholders
-* **Hospital Pharmacists & Inventory Managers:** Monitor real-time stockout runway, FEFO shelf risk, and batch expiry wastage exposure.
-* **Regional Supply-Chain Coordinators:** Review constraint-validated transfer proposals (distance, safety buffers, cold-chain integrity) and execute inter-facility redistributions.
-* **Procurement Officers:** Calculate supplier Reorder Points net of incoming transfers to prevent over-ordering.
-* **Medical Directors:** Receive explainable AI root-cause briefings detailing why shortages happen and which actions eliminate clinical risk.
+* **Hospital Pharmacists & Inventory Managers:** Monitor cross-facility stock matrices, predicted stockout dates, FEFO shelf risk, and batch wastage exposure.
+* **Regional Supply-Chain Coordinators:** Configure transit limits, cold-chain fleet availability, and authorize inter-facility transfer proposals with an audit trail.
+* **Procurement Officers:** Calculate supplier Reorder Points using trend-adjusted demand net of incoming transfers to prevent over-ordering.
+* **Medical Directors:** Review explainable AI root-cause briefings detailing why shortages happen, which facilities are affected, and which actions eliminate risk.
 
 ### Why the Solution Is Relevant
-Conventional ERP spreadsheets track static stock counts inside single facilities and react only after stockouts occur. MedPulse AI unifies predictive burn modeling, expiry-first redistribution matching, and explainable AI reasoning into one proactive workflow.
+Conventional ERP spreadsheets track static stock counts inside single facilities and react only after stockouts occur. MedPulse AI unifies predictive burn modeling, expiry-capped redistribution matching, and explainable AI reasoning into one proactive workflow.
 
 ---
 
 ## 2. Approach and Logic
 
 ### Overall Implementation Approach
-MedPulse AI uses a decoupled React 19 + TypeScript + Vite frontend paired with a zero-trust Express 5 backend gateway (`server.ts` + `server/`). All algorithmic supply calculations run deterministically in `src/lib/compute/`, while Generative AI decision briefings execute exclusively server-side with SHA-256 LRU caching and an instant heuristic fallback.
+MedPulse AI pairs a React 19 + TypeScript + Vite frontend with a zero-trust Express 5 backend gateway (`server.ts` + `server/`). Pure deterministic supply engines in `src/lib/compute/` recalculate forecasts immediately on telemetry or constraint edits, while server-side Gemini AI briefings run behind strict input guards and an in-memory SHA-256 LRU cache with instant heuristic fallback.
 
 ### Architecture Decisions & Trade-offs
-* **Server-Side AI Gateway (`server/aiService.ts`):** Keeps `GEMINI_API_KEY` out of browser bundles, enforces input type guards, and falls back deterministically in `<10 ms` if no API key is configured.
-* **Pure Compute Layer (`src/lib/compute/`):** Isolates stockout, expiry, redistribution, and procurement math from React/DOM dependencies for high reliability and unit testability.
-* **In-Memory SHA-256 LRU Cache (`server/cache.ts`):** Caches up to 100 validated supply snapshots so repeat AI briefing requests resolve from cache (`cached: true`).
-* **Native SVG Visualization Engine:** Renders the 3-facility network map, sparklines, and expiry wastage bars via lightweight inline SVGs paired with `.sr-only` screen-reader twins.
+* **Zero-Trust Express 5 Gateway (`server/`):** Keeps `GEMINI_API_KEY` exclusively server-side, restricts CORS origins, validates languages/ranges strictly, and isolates user prompts inside `<operator_query>` tags.
+* **AST Modularity (<= 25-line Functions, <= 143-line Modules):** Every component, hook, compute helper, and route handler is strictly modularized (`0` functions > 25 lines).
+* **In-Memory SHA-256 LRU Cache (`server/cache.ts`):** Caches up to 100 validated supply snapshots so repeat briefing requests resolve in `<10 ms`.
+* **Native SVG Visualizations (`NetworkFlowSvg.tsx`, `Sparkline.tsx`, `ExpiryIntelligencePanel.tsx`):** Avoids Chart.js/Recharts bloat while pairing every SVG with a `.sr-only` text twin.
 
 ### Core Algorithms & Workflows
-* **Predictive Stockout Runway (`stockoutEngine.ts`):** Computes a clamped trend acceleration multiplier (`0.75x–1.50x`) over recent burn history to derive `effectiveDailyBurn` and `daysUntilStockout`.
+* **Predictive Stockout Runway (`stockoutEngine.ts`):** Computes clamped trend acceleration (`0.75x–1.50x`), `effectiveDailyBurn`, `daysUntilStockout`, exact `predictedStockoutDate`, and `forecastConfidence`.
 * **Expiry Wastage Projection (`expiryEngine.ts`):** Computes `projectedWastageUnits = max(0, stockUnits - floor(dailyConsumption * daysUntilExpiry))` and assigns `PRIORITY_TRANSFER`, `FEFO_ROTATION`, or `MONITOR`.
-* **Smart Resource Redistribution (`redistributionEngine.ts`):** Prioritizes donors with expiring surplus while preserving donor `14-day` safety buffers, verifying `<= 150 km` transport distance, and enforcing cold-chain capability for temperature-sensitive items (e.g., Medicine Y).
-* **Net-of-Transfer Procurement (`procurementEngine.ts`):** Evaluates supplier `Reorder Point = ceil(dailyBurn * (leadTimeDays + safetyBufferDays))` against post-transfer effective stock.
+* **Smart Resource Redistribution (`redistributionEngine.ts`):** Matches expiring/surplus donors to deficits while retaining donor `14-day` safety buffers, capping transferred units by recipient consumption before donor expiry, and enforcing configurable distance, transit-hour, and cold-chain fleet constraints.
+* **Trend-Adjusted Procurement (`procurementEngine.ts`):** Computes 30-day expected demand, supplier `Reorder Point`, and order-by windows net of active transfers.
 
 ### Technology Choices
 * **Frontend:** React 19, TypeScript (strict), Vite 6, Tailwind CSS v4
 * **Backend:** Node.js, Express 5, `tsx`, Helmet, CORS, `express-rate-limit`
-* **Artificial Intelligence:** Google Gemini (`@google/generative-ai`) with heuristic fallback
+* **Artificial Intelligence:** Google Gemini (`@google/generative-ai`) + deterministic synthesis fallback
 * **Testing & Linting:** Vitest, JSDOM, `@testing-library/react`, Oxlint (`oxlint`)
 
 ---
@@ -53,77 +53,73 @@ MedPulse AI uses a decoupled React 19 + TypeScript + Vite frontend paired with a
 ## 3. How the Solution Works
 
 ### Main Application Features
-* **Predictive Stockout Intelligence:** Highlights imminent shortages (e.g., Facility A running out of Medicine X in `4.0` days with `5` units at `1.25/day`) alongside 7-day trend sparklines and live telemetry editing.
-* **Medicine Expiry Intelligence:** Visualizes consumed vs. at-risk units (e.g., Facility B holding `100` units of Medicine X expiring in `18` days -> `64` units at wastage risk).
-* **Smart Resource Redistribution:** Generates and executes inter-facility transfer proposals for authorized staff, updating facility balances immediately.
-* **Intelligent Procurement Planning:** Computes supplier purchase quantities after accounting for pending/approved transfers.
-* **AI Decision Intelligence:** Explains root causes, affected facilities, and priority actions in English, Arabic (RTL), Spanish, French, or Hindi.
+* **Predictive Stockout Intelligence & 3×3 Matrix:** Displays the Section 4 Facility A/B/C × Medicine X/Y/Z matrix, flagging Facility A's Medicine X (`5u` at `1.25/day`) at `4.0` days (`predictedStockoutDate`) alongside 7-day trend sparklines and a live telemetry editor.
+* **Medicine Expiry Intelligence:** Visualizes consumed vs. at-risk units (Facility B holding `100u` of Medicine X expiring in `18d` -> `64u` wastage risk) and priority FEFO actions.
+* **Smart Resource Redistribution:** Lets authorized personnel configure max transit distance/hours and cold-chain fleet availability, approve transfer proposals, and record a timestamped dispatch audit log.
+* **Intelligent Procurement Planning:** Computes 30-day expected demand, Reorder Points, lead times, and purchase orders net of approved/pending transfers.
+* **AI Decision Intelligence:** Immediately displays root-cause explanations, affected facilities, and action plans with optional Gemini deep Q&A in English, Arabic (RTL), Spanish, French, or Hindi.
 
 ### End-to-End Data Flow
 
 ```text
-[Facility Inventory & Burn Simulator (React 19 + localStorage)]
-                        │
-                        ▼
-[Pure Compute Engine (Stockout, Expiry, Redistribution, ROP)]
-                        │
-                        ▼
-[Express 5 Gateway (/api/supply-insights + Validators + Helmet)]
-                        │
-          ┌─────────────┴─────────────┐
-          ▼                           ▼
-[SHA-256 LRU Cache]      [Gemini AI / Heuristic Fallback]
+[Facility Inventory & Transport Constraints (React 19 + localStorage)]
+                                 │
+                                 ▼
+[Pure Compute Engines (Stockout, Expiry, Redistribution, ROP, Synthesis)]
+                                 │
+                                 ▼
+[Express 5 Gateway (/api/supply-insights + Strict Guards + Helmet CSP)]
+                                 │
+                 ┌───────────────┴───────────────┐
+                 ▼                               ▼
+       [SHA-256 LRU Cache]          [Gemini AI / Heuristic Fallback]
 ```
 
-### Setup and Running
+### Setup, Local Run & Render Deployment
 
 ```bash
 # Install dependencies
 npm install
-
-# Configure environment (optional GEMINI_API_KEY)
-cp .env.example .env
 
 # Start Express 5 backend (http://localhost:3001)
 npm run server:dev
 
 # Start Vite frontend (http://localhost:5173)
 npm run dev
-```
 
-### Verification Commands
-
-```bash
+# Verification checks
 npm run lint
 npm run build
 npm run test:run
 ```
+
+Render deployment is pre-configured via `render.yaml` (`buildCommand: npm install && npm run build`, `startCommand: npm start`, `healthCheckPath: /api/health`).
 
 ---
 
 ## 4. Assumptions Made
 
 ### Explicit Assumptions
-* Baseline inventory records use the 3-facility, 3-medicine realistic network from the problem specification (`Facility A`, `Facility B`, `Facility C` and `Medicine X`, `Medicine Y`, `Medicine Z`).
-* Donor facilities retain a `14-day` safety buffer before exporting surplus stock, and inter-facility transfers assume a `150 km` regional road radius at `45 km/h` average transit speed plus `0.5h` dispatch handling.
+* Baseline inventory records implement the 3-facility, 3-medicine realistic scenario (`Facility A`, `Facility B`, `Facility C` and `Medicine X`, `Medicine Y`, `Medicine Z`).
+* Donor facilities retain a `14-day` safety buffer before exporting surplus stock, and default transport limits assume `<= 150 km` / `<= 6 hours` at `45 km/h` average speed plus `0.5h` dispatch handling (configurable in UI).
 
 ### Constraints & Known Limitations
-* No physical pharmacy ERP or live IoT cold-chain sensors are connected; telemetry and transfer execution operate on simulated data persisted in browser `localStorage`.
-* When `GEMINI_API_KEY` is not set or an upstream quota limit occurs, `/api/supply-insights` serves deterministic heuristic briefings rather than live LLM text.
+* No physical pharmacy ERP or live IoT sensors are connected; telemetry and transfer authorizations run on simulated digital records persisted in browser `localStorage`.
+* When `GEMINI_API_KEY` is absent or rate-limited, `/api/supply-insights` serves deterministic heuristic briefings rather than live LLM text.
 
 ---
 
 ## 5. Security & Defensive Architecture
 * Server-side AI execution only (`GEMINI_API_KEY` never exposed to Vite client bundles).
-* Helmet CSP, dynamic CORS allowlist, `15kb` JSON payload cap, and `30 req/min` rate limiting on AI endpoints.
-* Strict runtime type guards (`server/validators.ts`), dynamic control-character sanitization, CWE-209 generic 500 error responses, and per-user `firestore.rules`.
+* Helmet CSP (`frame-ancestors 'none'`), `medpulse`-scoped dynamic CORS, `15kb` JSON payload cap, `30 req/min` rate limiting, and `X-Powered-By` disabled.
+* Strict runtime validation (HTTP `400` on invalid language, out-of-range metrics, or malformed JSON), dynamic ASCII control-char stripping, `<operator_query>` prompt delimiters, CWE-209 generic 500 handler, and per-user `firestore.rules`.
 
 ---
 
 ## 6. Accessibility (WCAG 2.2 AA)
-* Semantic landmarks (`<header>`, `<nav role="tablist">`, `<main>`, `<section>`, `<footer>`) and skip-to-content link.
-* Screen-reader-only (`.sr-only`) structured text twins paired with every SVG diagram and sparkline.
-* Color-independent status badges, `:focus-visible` outlines, `<fieldset>`/`<label htmlFor>` form bindings, and automatic `dir="rtl"` + `.font-arabic` for Arabic briefings.
+* Semantic landmarks (`<header>`, `<nav role="tablist">`, `<main aria-labelledby>`, `<section>`, `<footer>`), skip-to-content link, and `@media (prefers-reduced-motion: reduce)`.
+* Minimum `44px` interactive touch targets (`min-h-[44px]`), table `<caption class="sr-only">` + `scope="col"`, and `.sr-only` structured text twins paired with every SVG.
+* Automatic root `dir="rtl"` + `lang="ar"` + `.font-arabic` layout switching for Arabic.
 
 ---
 
@@ -131,11 +127,11 @@ npm run test:run
 
 | Test Suite | Purpose | Tests | Status |
 |---|---|---|---|
-| `src/test/stockout.test.ts` | Pure compute (stockout, expiry, procurement, bounds) | 9 | ✅ Passing |
-| `src/test/redistribution.test.ts` | Redistribution constraints & `useSupplyIntelligence` hook | 3 | ✅ Passing |
-| `src/test/rendering.test.tsx` | Layout landmarks, `.sr-only` twins & RTL rendering | 3 | ✅ Passing |
-| `src/test/dom.test.tsx` | User flows (tabs, stock editing, transfer approval, AI brief) | 4 | ✅ Passing |
-| `src/test/api.test.ts` | Express 5 HTTP endpoints, cache hit & 400 validation | 4 | ✅ Passing |
+| `src/test/stockout.test.ts` | Pure compute (stockout date/confidence, expiry, ROP, decision synthesis) | 7 | ✅ Passing |
+| `src/test/redistribution.test.ts` | Transport & expiry-capped redistribution constraints + hook state | 4 | ✅ Passing |
+| `src/test/rendering.test.tsx` | Landmarks, 3×3 matrix, `.sr-only` twins, 44px targets & root RTL | 4 | ✅ Passing |
+| `src/test/dom.test.tsx` | Authorized transfer sign-off log, stock edits, tabs & AI briefing | 4 | ✅ Passing |
+| `src/test/api.test.ts` | Express 5 `/api/health`, CSP, SHA-256 cache hit, HTTP 400 validation | 4 | ✅ Passing |
 | **TOTAL** | **Full Verification Suite** | **23 / 23** | **✅ 100% Passing** |
 
 ---
@@ -146,15 +142,16 @@ npm run test:run
 src/
 ├── components/         # Memoized UI panels (Dashboard, Expiry, Redistribution, Procurement, Intelligence)
 ├── config/             # Client-safe Firebase config
-├── context/            # AppContext provider & separated types
+├── context/            # AppContext provider, types & persistence state helpers
 ├── hooks/              # useSupplyIntelligence & useAiBriefing
 ├── lib/
-│   ├── compute/        # Pure deterministic compute engines
-│   └── constants/      # 3-facility network, medicines, presets, translations
-├── services/           # localStorage safeParse persistence & API client
+│   ├── compute/        # Pure deterministic compute engines (all functions <= 25 lines)
+│   └── constants/      # 3-facility network, medicines, presets & multilingual copy
+├── services/           # localStorage safeParse + schema validation & API client
 ├── test/               # 5 domain-split Vitest suites
 └── types/              # Strict TypeScript definitions (zero `any`)
-server/                 # Express 5 cache, validators, middleware & AI service
-server.ts               # Gateway entry point (64 lines)
+server/                 # Express 5 cache, validators, middleware, routes & AI service
+server.ts               # Hardened gateway entry point (32 lines)
+render.yaml             # Render deployment Blueprint
 docs/                   # PLAN.md, DECISIONS.md, CODE_QUALITY_REPORT.md
 ```

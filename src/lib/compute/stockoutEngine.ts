@@ -1,24 +1,39 @@
 // ============================================================
 // src/lib/compute/stockoutEngine.ts
-// Predictive Stockout Intelligence: trend-weighted burn & runway
-// Pure deterministic compute with zero DOM/React dependencies
+// Predictive Stockout Intelligence: trend burn, runway, date & confidence
 // ============================================================
 import { RiskLevel, type Facility, type InventoryRecord, type MedicineSpec, type StockoutPrediction } from '@/types';
 import { assertNonNegativeFinite, assertPositiveFinite, roundToOneDecimal, roundToTwoDecimals } from './asserts';
 
+/** Computes bounded trend acceleration multiplier (0.75x–1.50x) from recent history. */
 export function computeTrendMultiplier(history: number[], baselineBurn: number): number {
   assertPositiveFinite(baselineBurn, 'baselineBurn');
   if (history.length < 2) return 1;
   const splitIdx = Math.floor(history.length / 2);
-  const older = history.slice(0, splitIdx);
-  const recent = history.slice(splitIdx);
-  const olderAvg = older.reduce((sum, v) => sum + assertNonNegativeFinite(v, 'history'), 0) / older.length;
-  const recentAvg = recent.reduce((sum, v) => sum + assertNonNegativeFinite(v, 'history'), 0) / recent.length;
+  const olderAvg = history.slice(0, splitIdx).reduce((s, v) => s + assertNonNegativeFinite(v, 'history'), 0) / splitIdx;
+  const recentSlice = history.slice(splitIdx);
+  const recentAvg = recentSlice.reduce((s, v) => s + assertNonNegativeFinite(v, 'history'), 0) / recentSlice.length;
   if (olderAvg <= 0) return 1;
-  const rawRatio = recentAvg / olderAvg;
-  return roundToTwoDecimals(Math.min(1.5, Math.max(0.75, rawRatio)));
+  return roundToTwoDecimals(Math.min(1.5, Math.max(0.75, recentAvg / olderAvg)));
 }
 
+/** Estimates forecast confidence percentage (75–98%) from consumption stability. */
+export function computeForecastConfidence(history: number[]): number {
+  if (history.length < 2) return 82;
+  const mean = history.reduce((s, v) => s + v, 0) / history.length;
+  if (mean <= 0) return 80;
+  const variance = history.reduce((s, v) => s + (v - mean) ** 2, 0) / history.length;
+  const cv = Math.sqrt(variance) / mean;
+  return Math.round(Math.min(98, Math.max(75, 98 - cv * 40)));
+}
+
+/** Projects calendar date (YYYY-MM-DD) when inventory reaches zero. */
+export function computePredictedStockoutDate(daysUntilStockout: number, refDate = new Date()): string {
+  const target = new Date(refDate.getTime() + Math.round(daysUntilStockout) * 86400000);
+  return target.toISOString().slice(0, 10);
+}
+
+/** Maps Days-of-Supply runway to semantic risk tier. */
 export function classifyStockoutRisk(daysUntilStockout: number): RiskLevel {
   assertNonNegativeFinite(daysUntilStockout, 'daysUntilStockout');
   if (daysUntilStockout <= 4) return RiskLevel.Critical;
@@ -27,6 +42,7 @@ export function classifyStockoutRisk(daysUntilStockout: number): RiskLevel {
   return RiskLevel.Healthy;
 }
 
+/** Predicts stockout runway, exact date, and confidence for a single batch record. */
 export function predictRecordStockout(
   record: InventoryRecord,
   facilityName: string,
@@ -39,20 +55,16 @@ export function predictRecordStockout(
   const daysUntilStockout = stock === 0 ? 0 : roundToOneDecimal(stock / effectiveDailyBurn);
   const riskLevel = classifyStockoutRisk(daysUntilStockout);
   return {
-    recordId: record.recordId,
-    facilityId: record.facilityId,
-    facilityName,
-    medicineId: record.medicineId,
-    medicineName,
-    stockUnits: stock,
-    effectiveDailyBurn,
-    trendMultiplier,
-    daysUntilStockout,
-    riskLevel,
-    isAtRisk: riskLevel === RiskLevel.Critical || riskLevel === RiskLevel.High,
+    recordId: record.recordId, facilityId: record.facilityId, facilityName,
+    medicineId: record.medicineId, medicineName, stockUnits: stock,
+    effectiveDailyBurn, trendMultiplier, daysUntilStockout,
+    predictedStockoutDate: computePredictedStockoutDate(daysUntilStockout),
+    forecastConfidence: computeForecastConfidence(record.consumptionHistory),
+    riskLevel, isAtRisk: riskLevel === RiskLevel.Critical || riskLevel === RiskLevel.High,
   };
 }
 
+/** Generates sorted network-wide stockout predictions (most urgent first). */
 export function computeAllStockoutPredictions(
   records: InventoryRecord[],
   facilities: Facility[],

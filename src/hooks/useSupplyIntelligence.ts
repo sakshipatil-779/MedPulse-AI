@@ -1,7 +1,6 @@
 // ============================================================
 // src/hooks/useSupplyIntelligence.ts
-// Memoized supply-chain intelligence hook wrapping pure compute engines
-// Zero setState inside useMemo; strictly derived data
+// Memoized supply intelligence hook (<= 25 lines per function)
 // ============================================================
 import { useMemo } from 'react';
 import { useAppContext } from '@/context/AppContext';
@@ -10,43 +9,42 @@ import {
   computeAllStockoutPredictions,
   computeProcurementPlan,
   generateRedistributionProposals,
+  synthesizeLocalDecisionBriefing,
 } from '@/lib/supplyCompute';
+import type { ExpiryRiskAssessment, StockoutPrediction, TransferProposal } from '@/types';
 
+function applyProposalDecisions(raw: TransferProposal[], approvedIds: string[], rejectedIds: string[]): TransferProposal[] {
+  return raw.map((p) => {
+    if (approvedIds.includes(p.proposalId)) return { ...p, status: 'approved' as const };
+    if (rejectedIds.includes(p.proposalId)) return { ...p, status: 'rejected' as const };
+    return p;
+  });
+}
+
+function computeDashboardKpis(preds: StockoutPrediction[], risks: ExpiryRiskAssessment[], proposals: TransferProposal[]) {
+  return {
+    criticalCount: preds.filter((p) => p.isAtRisk).length,
+    totalWastageUnits: risks.reduce((s, e) => s + e.projectedWastageUnits, 0),
+    potentialSavingsUsd: risks.reduce((s, e) => s + e.estimatedLossUsd, 0),
+    activeProposals: proposals.filter((p) => p.status === 'pending').length,
+    unitsSavedByTransfers: proposals.reduce((s, p) => s + p.expiryUnitsSaved, 0),
+  };
+}
+
+/** Derives stockout, expiry, constrained redistribution, procurement, and baseline decision brief. */
 export function useSupplyIntelligence() {
-  const { facilities, medicines, records, approvedProposalIds, rejectedProposalIds } = useAppContext();
-
-  const predictions = useMemo(
-    () => computeAllStockoutPredictions(records, facilities, medicines),
-    [records, facilities, medicines]
-  );
-
-  const expiryRisks = useMemo(
-    () => computeAllExpiryRisks(records, facilities, medicines),
-    [records, facilities, medicines]
-  );
-
-  const proposals = useMemo(() => {
-    const raw = generateRedistributionProposals(records, facilities, medicines);
-    return raw.map((p) => {
-      if (approvedProposalIds.includes(p.proposalId)) return { ...p, status: 'approved' as const };
-      if (rejectedProposalIds.includes(p.proposalId)) return { ...p, status: 'rejected' as const };
-      return p;
-    });
-  }, [records, facilities, medicines, approvedProposalIds, rejectedProposalIds]);
-
-  const procurementPlan = useMemo(
-    () => computeProcurementPlan(records, facilities, medicines, proposals),
-    [records, facilities, medicines, proposals]
-  );
-
-  const kpis = useMemo(() => {
-    const criticalCount = predictions.filter((p) => p.isAtRisk).length;
-    const totalWastageUnits = expiryRisks.reduce((sum, e) => sum + e.projectedWastageUnits, 0);
-    const potentialSavingsUsd = expiryRisks.reduce((sum, e) => sum + e.estimatedLossUsd, 0);
-    const activeProposals = proposals.filter((p) => p.status === 'pending').length;
-    const unitsSavedByTransfers = proposals.reduce((sum, p) => sum + p.expiryUnitsSaved, 0);
-    return { criticalCount, totalWastageUnits, potentialSavingsUsd, activeProposals, unitsSavedByTransfers };
-  }, [predictions, expiryRisks, proposals]);
-
-  return { predictions, expiryRisks, proposals, procurementPlan, kpis };
+  const { facilities, medicines, records, transportConstraints, approvedProposalIds, rejectedProposalIds, language } = useAppContext();
+  const predictions = useMemo(() => computeAllStockoutPredictions(records, facilities, medicines), [records, facilities, medicines]);
+  const expiryRisks = useMemo(() => computeAllExpiryRisks(records, facilities, medicines), [records, facilities, medicines]);
+  const proposals = useMemo(() => applyProposalDecisions(
+    generateRedistributionProposals(records, facilities, medicines, transportConstraints),
+    approvedProposalIds,
+    rejectedProposalIds
+  ), [records, facilities, medicines, transportConstraints, approvedProposalIds, rejectedProposalIds]);
+  const procurementPlan = useMemo(() => computeProcurementPlan(records, facilities, medicines, proposals), [records, facilities, medicines, proposals]);
+  const kpis = useMemo(() => computeDashboardKpis(predictions, expiryRisks, proposals), [predictions, expiryRisks, proposals]);
+  const baselineBriefing = useMemo(() => synthesizeLocalDecisionBriefing({
+    language, predictions, expiryRisks, proposals, procurementPlan,
+  }), [language, predictions, expiryRisks, proposals, procurementPlan]);
+  return { predictions, expiryRisks, proposals, procurementPlan, kpis, baselineBriefing };
 }

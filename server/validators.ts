@@ -1,7 +1,6 @@
 // ============================================================
 // server/validators.ts
-// Boundary type guards, numeric bounds & safe control-char sanitizer
-// Per SECURITY.md: zero untrusted req.body, no literal control regex
+// Strict boundary type guards, numeric bounds & control-char sanitization
 // ============================================================
 
 export interface ValidatedInventoryItem {
@@ -31,62 +30,73 @@ export interface ValidatedSupplyRequest {
 
 const ALLOWED_LANGUAGES = new Set(['en', 'ar', 'es', 'fr', 'hi']);
 
-export function isFiniteNumber(v: unknown): v is number {
-  return typeof v === 'number' && Number.isFinite(v);
+/** Checks that a value is a finite number within inclusive bounds. */
+export function isFiniteInRange(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 }
 
+/** Strips ASCII control characters (0-31 and 127) and caps string length. */
 export function sanitizeText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string') return '';
-  const controlCharPattern = new RegExp('[' + String.fromCharCode(0) + '-' + String.fromCharCode(31) + ']', 'g');
-  return raw.replace(controlCharPattern, '').trim().slice(0, maxLen);
+  const low = String.fromCharCode(0) + '-' + String.fromCharCode(31);
+  const del = String.fromCharCode(127);
+  const pattern = new RegExp('[' + low + del + ']', 'g');
+  return raw.replace(pattern, '').trim().slice(0, maxLen);
+}
+
+function isNonEmptyString(v: unknown, maxLen: number): v is string {
+  return typeof v === 'string' && v.trim().length > 0 && v.length <= maxLen;
 }
 
 function validateItem(raw: unknown): raw is ValidatedInventoryItem {
   if (typeof raw !== 'object' || raw === null) return false;
   const o = raw as Record<string, unknown>;
-  if (typeof o.facilityName !== 'string' || o.facilityName.length === 0 || o.facilityName.length > 80) return false;
-  if (typeof o.medicineName !== 'string' || o.medicineName.length === 0 || o.medicineName.length > 80) return false;
-  if (!isFiniteNumber(o.stockUnits) || o.stockUnits < 0 || o.stockUnits > 100000) return false;
-  if (!isFiniteNumber(o.dailyConsumption) || o.dailyConsumption <= 0 || o.dailyConsumption > 10000) return false;
-  if (!isFiniteNumber(o.daysUntilStockout) || o.daysUntilStockout < 0 || o.daysUntilStockout > 10000) return false;
-  if (!isFiniteNumber(o.daysUntilExpiry) || o.daysUntilExpiry < 0 || o.daysUntilExpiry > 3650) return false;
-  if (!isFiniteNumber(o.projectedWastageUnits) || o.projectedWastageUnits < 0 || o.projectedWastageUnits > 100000) {
-    return false;
-  }
-  return true;
+  if (!isNonEmptyString(o.facilityName, 80) || !isNonEmptyString(o.medicineName, 80)) return false;
+  if (!isFiniteInRange(o.stockUnits, 0, 100000) || !isFiniteInRange(o.dailyConsumption, 0.01, 10000)) return false;
+  if (!isFiniteInRange(o.daysUntilStockout, 0, 10000) || !isFiniteInRange(o.daysUntilExpiry, 0, 3650)) return false;
+  return isFiniteInRange(o.projectedWastageUnits, 0, 100000);
 }
 
 function validateProposal(raw: unknown): raw is ValidatedProposalSummary {
   if (typeof raw !== 'object' || raw === null) return false;
   const o = raw as Record<string, unknown>;
-  if (typeof o.fromFacilityName !== 'string' || typeof o.toFacilityName !== 'string') return false;
-  if (typeof o.medicineName !== 'string') return false;
-  if (!isFiniteNumber(o.transferUnits) || o.transferUnits <= 0 || o.transferUnits > 100000) return false;
-  if (!isFiniteNumber(o.expiryUnitsSaved) || o.expiryUnitsSaved < 0 || o.expiryUnitsSaved > 100000) return false;
-  return true;
+  if (!isNonEmptyString(o.fromFacilityName, 80) || !isNonEmptyString(o.toFacilityName, 80)) return false;
+  if (!isNonEmptyString(o.medicineName, 80)) return false;
+  return isFiniteInRange(o.transferUnits, 1, 100000) && isFiniteInRange(o.expiryUnitsSaved, 0, 100000);
 }
 
-export function validateSupplyRequest(body: unknown): ValidatedSupplyRequest | null {
-  if (typeof body !== 'object' || body === null) return null;
-  const obj = body as Record<string, unknown>;
-  const language = typeof obj.language === 'string' && ALLOWED_LANGUAGES.has(obj.language) ? obj.language : 'en';
-  if (!Array.isArray(obj.items) || obj.items.length === 0 || obj.items.length > 30) return null;
-  if (!obj.items.every(validateItem)) return null;
-  const proposalsRaw = Array.isArray(obj.proposals) ? obj.proposals : [];
-  if (proposalsRaw.length > 20 || !proposalsRaw.every(validateProposal)) return null;
+function sanitizeValidatedPayload(
+  language: string,
+  focusQuestion: unknown,
+  items: ValidatedInventoryItem[],
+  proposals: ValidatedProposalSummary[]
+): ValidatedSupplyRequest {
   return {
     language,
-    focusQuestion: sanitizeText(obj.focusQuestion, 300),
-    items: obj.items.map((item) => ({
-      ...item,
-      facilityName: sanitizeText(item.facilityName, 80),
-      medicineName: sanitizeText(item.medicineName, 80),
+    focusQuestion: sanitizeText(focusQuestion, 300),
+    items: items.map((i) => ({
+      ...i,
+      facilityName: sanitizeText(i.facilityName, 80),
+      medicineName: sanitizeText(i.medicineName, 80),
     })),
-    proposals: proposalsRaw.map((p) => ({
+    proposals: proposals.map((p) => ({
       ...p,
       fromFacilityName: sanitizeText(p.fromFacilityName, 80),
       toFacilityName: sanitizeText(p.toFacilityName, 80),
       medicineName: sanitizeText(p.medicineName, 80),
     })),
   };
+}
+
+/** Validates incoming /api/supply-insights payloads against strict schemas. */
+export function validateSupplyRequest(body: unknown): ValidatedSupplyRequest | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const obj = body as Record<string, unknown>;
+  const language = obj.language === undefined ? 'en' : obj.language;
+  if (typeof language !== 'string' || !ALLOWED_LANGUAGES.has(language)) return null;
+  if (!Array.isArray(obj.items) || obj.items.length === 0 || obj.items.length > 30) return null;
+  if (!obj.items.every(validateItem)) return null;
+  const proposalsRaw = obj.proposals === undefined ? [] : obj.proposals;
+  if (!Array.isArray(proposalsRaw) || proposalsRaw.length > 20 || !proposalsRaw.every(validateProposal)) return null;
+  return sanitizeValidatedPayload(language, obj.focusQuestion, obj.items, proposalsRaw);
 }

@@ -1,7 +1,6 @@
 // ============================================================
 // src/types/inventory.ts
-// Core domain types for facilities, medicines, and batch inventory
-// Per CODE_QUALITY.md: strict typing, zero `any`, <= 200 lines
+// Core domain types for facilities, medicines, transport constraints & batches
 // ============================================================
 
 export enum TabId {
@@ -48,11 +47,25 @@ export interface InventoryRecord {
   medicineId: string;
   stockUnits: number;
   dailyConsumption: number;
-  /** Recent 7-day daily burn history used for trend acceleration & sparklines */
   consumptionHistory: number[];
-  /** Days remaining until earliest batch expires */
   daysUntilExpiry: number;
   batchCode: string;
+}
+
+export interface TransportConstraints {
+  maxDistanceKm: number;
+  maxTransitHours: number;
+  coldChainFleetAvailable: boolean;
+}
+
+export interface ApprovedTransferLog {
+  proposalId: string;
+  medicineName: string;
+  fromFacilityName: string;
+  toFacilityName: string;
+  transferUnits: number;
+  authorizedBy: string;
+  approvedAt: string;
 }
 
 export type ScenarioId = 'baseline' | 'cold-chain-surge' | 'expiry-wave';

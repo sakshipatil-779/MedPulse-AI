@@ -1,14 +1,17 @@
 // ============================================================
 // src/context/types.ts
-// AppContext interface definitions separated to keep provider <= 160 lines
+// AppContext interface definitions separated for modular clarity
 // ============================================================
 import type {
+  ApprovedTransferLog,
   Facility,
   InventoryRecord,
   MedicineSpec,
   ScenarioId,
   SupportedLanguage,
   TabId,
+  TransferProposal,
+  TransportConstraints,
 } from '@/types';
 
 export interface AppContextValue {
@@ -22,9 +25,14 @@ export interface AppContextValue {
   medicines: MedicineSpec[];
   records: InventoryRecord[];
   updateRecord: (recordId: string, patch: Partial<Pick<InventoryRecord, 'stockUnits' | 'dailyConsumption' | 'daysUntilExpiry'>>) => void;
-  executeTransfer: (fromFacilityId: string, toFacilityId: string, medicineId: string, units: number, proposalId: string) => void;
+  transportConstraints: TransportConstraints;
+  updateTransportConstraints: (patch: Partial<TransportConstraints>) => void;
+  authorizingRole: string;
+  setAuthorizingRole: (role: string) => void;
+  executeTransfer: (proposal: TransferProposal) => void;
   approvedProposalIds: string[];
   rejectedProposalIds: string[];
+  transferAuditLog: ApprovedTransferLog[];
   rejectProposal: (proposalId: string) => void;
   resetSimulation: () => void;
   dismissedAlert: boolean;
